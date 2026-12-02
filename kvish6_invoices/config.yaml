@@ -1,5 +1,5 @@
 name: Kvish 6 Invoices
-version: "1.0.1"
+version: "1.0.2"
 slug: kvish6_invoices
 description: Checks open Highway 6 (Kvish 6) toll invoices and publishes them as a sensor
 url: https://github.com/ahmadqdemat/homeAssistant
@@ -14,9 +14,11 @@ options:
   id_number: ""
   password: ""
   check_interval_hours: 24
+  retry_hours: 6
   notify_service: ""
 schema:
   id_number: str
   password: password
-  check_interval_hours: int(0,720)
+  check_interval_hours: int(1,720)
+  retry_hours: int(1,72)?
   notify_service: str?

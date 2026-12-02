@@ -135,8 +135,7 @@ def load_state():
 
 
 NETWORK_ERRORS = (requests.exceptions.ConnectionError, requests.exceptions.Timeout)
-RETRY_DELAYS = (30, 120)          # seconds between attempts within one check
-ALERT_AFTER_HOURS = 6             # notify only if the site is unreachable this long
+ALERT_AFTER_HOURS = 12            # notify only if the site is unreachable this long
 
 
 def save_state(st):
@@ -149,37 +148,28 @@ def check_once(cfg):
     now = now_dt.isoformat(timespec="seconds")
     st = load_state()
     svc = cfg.get("notify_service")
-    attempt = 0
-    while True:
-        try:
-            invoices, notes = check(cfg)
-            break
-        except NETWORK_ERRORS as e:
-            if attempt < len(RETRY_DELAYS):
-                log(f"Site not reachable ({type(e).__name__}) - retrying in {RETRY_DELAYS[attempt]} s")
-                time.sleep(RETRY_DELAYS[attempt])
-                attempt += 1
-                continue
-            # Site unreachable: keep the last good result, don't flip the sensor to error.
-            since = st.get("unreachable_since") or now
-            st["unreachable_since"] = since
-            hours = (now_dt - dt.datetime.fromisoformat(since)).total_seconds() / 3600
-            log(f"Site still not reachable after {attempt + 1} attempts ({type(e).__name__}); "
-                f"unreachable since {since}. Keeping the last result.")
-            last = st.get("last_result")
-            if last:
-                publish(last["state"], {**last["attrs"], "stale": True,
-                                        "last_attempt": now, "error": f"site unreachable since {since}"})
-            if hours >= ALERT_AFTER_HOURS and not st.get("alerted"):
-                notify(svc, "Kvish 6 site unreachable", f"service.kvish6.co.il has not answered since {since}")
-                st["alerted"] = True
-            save_state(st)
-            return
-        except Exception as e:
-            log("Check failed:\n" + traceback.format_exc())
-            publish("error", {"last_check": now, "error": str(e)[:250]})
-            notify(svc, "Kvish 6 check failed", str(e)[:200])
-            return
+    try:
+        invoices, notes = check(cfg)
+    except NETWORK_ERRORS as e:
+        # Site unreachable: keep the last good result, don't flip the sensor to error.
+        since = st.get("unreachable_since") or now
+        st["unreachable_since"] = since
+        hours = (now_dt - dt.datetime.fromisoformat(since)).total_seconds() / 3600
+        log(f"Site not reachable ({type(e).__name__}); unreachable since {since}. Keeping the last result.")
+        last = st.get("last_result")
+        if last:
+            publish(last["state"], {**last["attrs"], "stale": True,
+                                    "last_attempt": now, "error": f"site unreachable since {since}"})
+        if hours >= ALERT_AFTER_HOURS and not st.get("alerted"):
+            notify(svc, "Kvish 6 site unreachable", f"service.kvish6.co.il has not answered since {since}")
+            st["alerted"] = True
+        save_state(st)
+        return False
+    except Exception as e:
+        log("Check failed:\n" + traceback.format_exc())
+        publish("error", {"last_check": now, "error": str(e)[:250]})
+        notify(svc, "Kvish 6 check failed", str(e)[:200])
+        return False
 
     total = round(sum(number(i["amount"]) for i in invoices), 2)
     log(f"Open invoices: {len(invoices)}, total {total}")
@@ -195,6 +185,7 @@ def check_once(cfg):
         notify(svc, f"New Kvish 6 invoice ({len(new)})", "\n".join(lines))
     save_state({"keys": keys, "last_check": now,
                 "last_result": {"state": str(len(invoices)), "attrs": attrs}})
+    return True
 
 
 def main():
@@ -205,15 +196,13 @@ def main():
         log(f"Missing settings: {', '.join(missing)} - fill them in the Configuration tab")
         publish("error", {"error": f"missing settings: {', '.join(missing)}"})
         sys.exit(1)
-    hours = int(cfg.get("check_interval_hours") or 0)
+    hours = int(cfg.get("check_interval_hours") or 24)
+    retry = int(cfg.get("retry_hours") or 6)
     while True:
-        check_once(cfg)
-        if hours <= 0:
-            log("check_interval_hours is 0 - single run, exiting")
-            return
-        log(f"Next check in {hours}h")
-        time.sleep(hours * 3600)
-
+        ok = check_once(cfg)
+        wait = hours if ok else min(retry, hours)
+        log(f"Next check in {wait}h" + ("" if ok else " (retry after failure)"))
+        time.sleep(wait * 3600)
 
 if __name__ == "__main__":
     main()

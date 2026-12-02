@@ -9,7 +9,8 @@ publishes them as `sensor.kvish6_open_invoices`. Read-only: it never pays anythi
 |---|---|
 | `id_number` | ID / company number used to log in |
 | `password` | customer-area password (the "זיהוי באמצעות סיסמה" login) |
-| `check_interval_hours` | default `24`; `0` = check once and stop |
+| `check_interval_hours` | how often to check, default `24` (once a day) |
+| `retry_hours` | after a failed check, retry every N hours until it works (default `6`) |
 | `notify_service` | optional, e.g. `notify.mobile_app_my_phone` – alert on new invoices / errors |
 
 Then **Start** and watch the **Log** tab. To check now, restart the app.

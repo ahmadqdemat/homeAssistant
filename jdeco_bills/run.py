@@ -426,6 +426,19 @@ def check_once(cfg):
         json.dump({"unpaid": keys, "last_check": now}, f)
 
 
+def keep_alive(cfg):
+    """Renew the login only (one request), so JDECo doesn't drop it for inactivity."""
+    try:
+        login(cfg)
+        return True
+    except LoginExpired as e:
+        log(f"Keep-alive: login expired ({e})")
+        return False
+    except Exception as e:
+        log(f"Keep-alive failed: {e}")
+        return True
+
+
 def main():
     with open(OPTIONS_FILE) as f:
         cfg = json.load(f)
@@ -433,10 +446,16 @@ def main():
         log("refresh_token is empty - fill it in the Configuration tab (see Documentation)")
         sys.exit(1)
     minutes = int(cfg.get("check_interval_minutes") or 720)
+    keep = int(cfg.get("keepalive_minutes") or 20)
+    alive = True
     while True:
         check_once(cfg)
-        log(f"Next check in {minutes} min")
-        time.sleep(minutes * 60)
+        next_check = time.time() + minutes * 60
+        log(f"Next check in {minutes} min (login kept alive every {keep} min)")
+        while time.time() < next_check:
+            time.sleep(min(keep * 60, max(1, next_check - time.time())))
+            if time.time() < next_check and alive:
+                alive = keep_alive(cfg)
 
 
 if __name__ == "__main__":

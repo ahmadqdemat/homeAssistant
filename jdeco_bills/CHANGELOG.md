@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.1 – 2026-12-02
+- Fix: the login expired after a few hours of no use, so the app asked for a new token every day.
+  The login is now renewed every `keepalive_minutes` (default 20) between checks.
+
 ## 1.1.0 – 2026-11-21
 - New option `service_numbers`: list the service numbers (رقم الخدمة) to check – several services supported.
 - New per-service sensors: `sensor.jdeco_<service>_amount_due`, `_last_meter_reading`, `_prepaid_balance`.

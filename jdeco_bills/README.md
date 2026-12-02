@@ -24,8 +24,8 @@ Read-only: it never pays anything.
 ## Why a token instead of a password
 The jdeco.net login has a "verify you are human" check that an app can't pass.
 So you log in once yourself and give the app your login's **refresh token**. The app
-renews it on every check, so it stays valid as long as the app runs at least once
-every 30 days. If it ever expires, the sensor shows `error` and you get a notification
+renews it every `keepalive_minutes` (default 20), so it stays valid as long as the
+app keeps running. JDECo drops a login that isn't used for a few hours. If it ever expires, the sensor shows `error` and you get a notification
 (if `notify_service` is set) – just repeat the steps below.
 
 ## Get the refresh token
@@ -43,6 +43,7 @@ Use a **separate** browser session so your normal login isn't affected:
 | `service_numbers` | list of service numbers (رقم الخدمة) to check, e.g. `100201957` – as shown on the bill or the site (`1/002/01957` also works) |
 | `account_id` | optional, old setting: used only when `service_numbers` is empty |
 | `check_interval_minutes` | how often to check, in minutes – default `720` (12 h), min `5`, max `43200` (30 days) |
+| `keepalive_minutes` | how often the login is renewed between checks (default `20`). JDECo drops a login that isn't used for a few hours; this keeps it alive |
 | `notify_service` | optional, e.g. `notify.mobile_app_my_phone` – new bills, errors, expired login |
 
 Start the app and check the **Log** tab. The raw data of the last check is saved in

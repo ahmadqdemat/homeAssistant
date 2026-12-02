@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.1.2 – 2026-12-02
+- `keepalive_minutes` is optional (default 20), so saving the configuration after updating doesn't fail.
+
 ## 1.1.1 – 2026-12-02
 - Fix: the login expired after a few hours of no use, so the app asked for a new token every day.
   The login is now renewed every `keepalive_minutes` (default 20) between checks.

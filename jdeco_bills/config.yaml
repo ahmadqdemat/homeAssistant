@@ -1,5 +1,5 @@
 name: JDECo Electricity Bills
-version: "1.1.1"
+version: "1.1.2"
 slug: jdeco_bills
 description: Unpaid Jerusalem District Electricity (JDECo) bills and the last meter reading as sensors
 url: https://github.com/ahmadqdemat/homeAssistant
@@ -25,5 +25,5 @@ schema:
     - str
   account_id: str?
   check_interval_minutes: int(5,43200)
-  keepalive_minutes: int(5,240)
+  keepalive_minutes: int(5,240)?
   notify_service: str?

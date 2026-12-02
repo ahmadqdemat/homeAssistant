@@ -134,29 +134,67 @@ def load_state():
         return {}
 
 
+NETWORK_ERRORS = (requests.exceptions.ConnectionError, requests.exceptions.Timeout)
+RETRY_DELAYS = (30, 120)          # seconds between attempts within one check
+ALERT_AFTER_HOURS = 6             # notify only if the site is unreachable this long
+
+
+def save_state(st):
+    with open(STATE_FILE, "w") as f:
+        json.dump(st, f, ensure_ascii=False, default=str)
+
+
 def check_once(cfg):
-    now = dt.datetime.now().astimezone().isoformat(timespec="seconds")
-    try:
-        invoices, notes = check(cfg)
-    except Exception as e:
-        log("Check failed:\n" + traceback.format_exc())
-        publish("error", {"last_check": now, "error": str(e)[:250]})
-        notify(cfg.get("notify_service"), "Kvish 6 check failed", str(e)[:200])
-        return
+    now_dt = dt.datetime.now().astimezone()
+    now = now_dt.isoformat(timespec="seconds")
+    st = load_state()
+    svc = cfg.get("notify_service")
+    attempt = 0
+    while True:
+        try:
+            invoices, notes = check(cfg)
+            break
+        except NETWORK_ERRORS as e:
+            if attempt < len(RETRY_DELAYS):
+                log(f"Site not reachable ({type(e).__name__}) - retrying in {RETRY_DELAYS[attempt]} s")
+                time.sleep(RETRY_DELAYS[attempt])
+                attempt += 1
+                continue
+            # Site unreachable: keep the last good result, don't flip the sensor to error.
+            since = st.get("unreachable_since") or now
+            st["unreachable_since"] = since
+            hours = (now_dt - dt.datetime.fromisoformat(since)).total_seconds() / 3600
+            log(f"Site still not reachable after {attempt + 1} attempts ({type(e).__name__}); "
+                f"unreachable since {since}. Keeping the last result.")
+            last = st.get("last_result")
+            if last:
+                publish(last["state"], {**last["attrs"], "stale": True,
+                                        "last_attempt": now, "error": f"site unreachable since {since}"})
+            if hours >= ALERT_AFTER_HOURS and not st.get("alerted"):
+                notify(svc, "Kvish 6 site unreachable", f"service.kvish6.co.il has not answered since {since}")
+                st["alerted"] = True
+            save_state(st)
+            return
+        except Exception as e:
+            log("Check failed:\n" + traceback.format_exc())
+            publish("error", {"last_check": now, "error": str(e)[:250]})
+            notify(svc, "Kvish 6 check failed", str(e)[:200])
+            return
+
     total = round(sum(number(i["amount"]) for i in invoices), 2)
     log(f"Open invoices: {len(invoices)}, total {total}")
-    publish(str(len(invoices)), {"last_check": now, "invoices": invoices,
-                                 "total_amount": total, "notes": notes, "error": None})
+    attrs = {"last_check": now, "invoices": invoices, "total_amount": total,
+             "notes": notes, "error": None, "stale": False}
+    publish(str(len(invoices)), attrs)
 
-    st = load_state()
     keys = sorted(str(i["invoice_number"] or json.dumps(i["raw"], sort_keys=True)) for i in invoices)
     new = [i for i, k in zip(invoices, [str(i["invoice_number"] or json.dumps(i["raw"], sort_keys=True)) for i in invoices])
            if k not in st.get("keys", [])]
     if new:
         lines = [f'{i["invoice_number"] or "?"} | {i["period"] or i["date"] or ""} | {i["amount"]}' for i in new]
-        notify(cfg.get("notify_service"), f"New Kvish 6 invoice ({len(new)})", "\n".join(lines))
-    with open(STATE_FILE, "w") as f:
-        json.dump({"keys": keys, "last_check": now}, f)
+        notify(svc, f"New Kvish 6 invoice ({len(new)})", "\n".join(lines))
+    save_state({"keys": keys, "last_check": now,
+                "last_result": {"state": str(len(invoices)), "attrs": attrs}})
 
 
 def main():
